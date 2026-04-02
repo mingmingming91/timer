@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工作計時器 - 日期存檔版</title>
+
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2c3e50">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
+    <style>
+        :root {
+            --primary-color: #34c759;
+            --warn-color: #ff9500;
+            --danger-color: #ff3b30;
+            --info-color: #007aff;
+            --bg-color: #f2f2f7;
+            --text-main: #1c1c1e;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-color);
+        }
+
+        .container {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 380px;
+            margin-bottom: 20px;
+        }
+
+        h2 { text-align: center; color: var(--text-main); margin: 0 0 20px 0; font-size: 22px; }
+
+        .input-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .input-box { display: flex; flex-direction: column; }
+        .input-box label { font-size: 11px; color: #8e8e93; margin-bottom: 4px; }
+        .input-box input {
+            padding: 8px;
+            border: 1px solid #d1d1d6;
+            border-radius: 8px;
+            font-size: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .display-board {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+        }
+
+        .display-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+
+        .live-status {
+            text-align: center;
+            border-top: 1px solid #eee;
+            margin-top: 10px;
+            padding-top: 10px;
+        }
+
+        #currentTimeDisplay { font-weight: bold; color: var(--text-main); font-size: 16px; display: block; margin: 5px 0 10px 0; }
+        .salary-highlight { font-size: 34px; font-weight: 800; color: var(--primary-color); margin-bottom: 5px; }
+
+        .buttons { display: flex; flex-direction: column; gap: 10px; }
+        
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .snake-btn { 
+            background: var(--warn-color); color: white;
+            display: flex; justify-content: center; align-items: center; gap: 8px;
+        }
+        .snake-btn.active { background: var(--danger-color); animation: pulse 1.5s infinite; }
+
+        .action-btns { display: flex; gap: 8px; }
+        .export-btn { background: var(--info-color); color: white; flex: 1; font-size: 13px; }
+        .reset-btn { background: #e5e5ea; color: #8e8e93; flex: 1; font-size: 13px; }
+
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(0.98); } 100% { transform: scale(1); } }
+
+        .history-container {
+            width: 100%; max-width: 380px; background: white; border-radius: 20px; padding: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+        }
+
+        table { width: 100%; border-collapse: collapse; font-size: 11px; } /* 稍微調小字體以容納更多內容 */
+        th { text-align: left; color: #8e8e93; padding: 10px 0; }
+        td { padding: 10px 0; border-top: 1px solid #f2f2f7; }
+        tfoot td { border-top: 2px solid var(--warn-color); padding: 12px 0; font-weight: bold; background: #fffbe6; }
+        .price-tag { color: var(--danger-color); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>工作計時器 💰</h2>
+    
+    <div class="input-grid">
+        <div class="input-box">
+            <label>月薪 ($)</label>
+            <input type="text" id="monthlySalary" value="50,000" oninput="saveSettings(); formatCurrency(this);">
+        </div>
+        <div class="input-box"><label>工作日數</label><input type="number" id="workDays" value="22" oninput="saveSettings()"></div>
+        <div class="input-box"><label>上班時間</label><input type="time" id="startTime" value="09:00" oninput="saveSettings()"></div>
+        <div class="input-box"><label>下班時間</label><input type="time" id="endTime" value="17:30" oninput="saveSettings()"></div>
+    </div>
+
+    <div class="display-board">
+        <div class="display-item"><span>平均日薪:</span><span id="dailyWageDisplay">$0</span></div>
+        <div class="display-item"><span>已工作時間:</span><span id="workedTimeDisplay">00:00:00</span></div>
+        <div class="display-item"><span>距離下班:</span><span id="timeLeftDisplay">00:00:00</span></div>
+        
+        <div class="live-status">
+            <div style="font-size: 12px; color: #8e8e93;">現在時間</div>
+            <span id="currentTimeDisplay">00:00:00</span>
+            <div style="font-size: 14px; color: #8e8e93;">今日已賺取</div>
+            <div class="salary-highlight" id="earnedSalaryDisplay">$0.00</div>
+        </div>
+    </div>
+
+    <div class="buttons">
+        <button class="snake-btn" id="snakeBtn">🐍 開始蛇王</button>
+        <div class="action-btns">
+            <button class="export-btn" onclick="exportToCSV()">匯出 CSV 檔</button>
+            <button class="reset-btn" id="resetBtn">重設紀錄</button>
+        </div>
+    </div>
+</div>
+
+<div class="history-container">
+    <h3 style="font-size:15px; margin:0 0 10px 0; border-bottom:1px solid #eee; padding-bottom:8px;">🐍 蛇王紀錄</h3>
+    <table>
+        <thead><tr><th width="8%">#</th><th>日期</th><th>時段</th><th>時長</th><th>薪金</th></tr></thead>
+        <tbody id="historyBody"></tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3" style="text-align: right; padding-right: 10px;">總計:</td>
+                <td id="totalSnakeTime">00:00:00</td>
+                <td id="totalSnakeMoney" class="price-tag">$0.00</td>
+            </tr>
+        </tfoot>
+    </table>
+</div>
+
+<script>
+    let isSnaking = false;
+    let snakeStartTime = null;
+    let snakeRecords = [];
+
+    function formatCurrency(input) {
+        let value = input.value.replace(/\D/g, "");
+        input.value = value.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+
+    function formatTime(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        const s = seconds % 60;
+        return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function saveSettings() {
+        const settings = {
+            monthlySalary: document.getElementById('monthlySalary').value,
+            workDays: document.getElementById('workDays').value,
+            startTime: document.getElementById('startTime').value,
+            endTime: document.getElementById('endTime').value
+        };
+        localStorage.setItem('workTimerSettings', JSON.stringify(settings));
+    }
+
+    function loadSavedData() {
+        const savedSettings = localStorage.getItem('workTimerSettings');
+        if (savedSettings) {
+            const s = JSON.parse(savedSettings);
+            document.getElementById('monthlySalary').value = s.monthlySalary;
+            document.getElementById('workDays').value = s.workDays;
+            document.getElementById('startTime').value = s.startTime;
+            document.getElementById('endTime').value = s.endTime;
+        }
+        const savedRecords = localStorage.getItem('snakeRecords');
+        if (savedRecords) {
+            snakeRecords = JSON.parse(savedRecords);
+            renderHistory();
+        }
+    }
+
+    function renderHistory() {
+        const body = document.getElementById('historyBody');
+        body.innerHTML = "";
+        let totalSec = 0, totalMon = 0;
+        snakeRecords.forEach((rec, index) => {
+            const row = body.insertRow(-1);
+            // 在表格中顯示日期(月/日)和時段
+            row.innerHTML = `
+                <td>${index + 1}</td>
+                <td>${rec.date.slice(5)}</td> 
+                <td>${rec.start}-${rec.end}</td>
+                <td>${formatTime(rec.duration)}</td>
+                <td class="price-tag">$${rec.money.toFixed(2)}</td>
+            `;
+            totalSec += rec.duration; totalMon += rec.money;
+        });
+        document.getElementById('totalSnakeTime').textContent = formatTime(totalSec);
+        document.getElementById('totalSnakeMoney').textContent = `$${totalMon.toFixed(2)}`;
+    }
+
+    // 更新匯出 CSV 功能：加入日期列
+    function exportToCSV() {
+        if (snakeRecords.length === 0) return alert("目前沒有紀錄可以匯出！");
+        let csv = "\uFEFF序號,日期,開始時間,結束時間,總時長,帶薪薪金\n";
+        snakeRecords.forEach((r, i) => {
+            csv += `${i+1},${r.date},${r.start},${r.end},${formatTime(r.duration)},${r.money.toFixed(2)}\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `蛇王戰績_${new Date().toISOString().slice(0,10)}.csv`;
+        link.click();
+    }
+
+    function updateAll() {
+        const now = new Date();
+        document.getElementById('currentTimeDisplay').textContent = now.toTimeString().split(' ')[0];
+        const salaryStr = document.getElementById('monthlySalary').value.replace(/,/g, "");
+        const dailyWage = (parseFloat(salaryStr) || 0) / (parseFloat(document.getElementById('workDays').value) || 1);
+        document.getElementById('dailyWageDisplay').textContent = `$${dailyWage.toLocaleString(undefined, {minimumFractionDigits: 1})}`;
+
+        const [sH, sM] = document.getElementById('startTime').value.split(':').map(Number);
+        const [eH, eM] = document.getElementById('endTime').value.split(':').map(Number);
+        const totalWorkSec = (eH * 3600 + eM * 60) - (sH * 3600 + sM * 60);
+        const currentSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        
+        let workedSec = Math.max(0, Math.min(totalWorkSec, currentSec - (sH * 3600 + sM * 60)));
+        document.getElementById('workedTimeDisplay').textContent = formatTime(workedSec);
+        document.getElementById('timeLeftDisplay').textContent = formatTime(totalWorkSec - workedSec);
+        document.getElementById('earnedSalaryDisplay').textContent = `$${((workedSec / totalWorkSec) * dailyWage).toLocaleString(undefined, {minimumFractionDigits: 2})}`;
+    }
+
+    document.getElementById('snakeBtn').addEventListener('click', function() {
+        const now = new Date();
+        if (!isSnaking) {
+            isSnaking = true; snakeStartTime = now;
+            this.classList.add('active'); this.textContent = "🐍 正在蛇王... (點擊結束)";
+        } else {
+            isSnaking = false; this.classList.remove('active'); this.textContent = "🐍 開始蛇王";
+            const diff = Math.floor((now - snakeStartTime) / 1000);
+            const salaryStr = document.getElementById('monthlySalary').value.replace(/,/g, "");
+            const dailyWage = (parseFloat(salaryStr) || 0) / (parseFloat(document.getElementById('workDays').value) || 1);
+            
+            const [sH, sM] = document.getElementById('startTime').value.split(':').map(Number);
+            const [eH, eM] = document.getElementById('endTime').value.split(':').map(Number);
+            const totalWorkSec = (eH * 3600 + eM * 60) - (sH * 3600 + sM * 60);
+
+            // 儲存時加入日期
+            snakeRecords.push({
+                date: now.toISOString().slice(0, 10), // YYYY-MM-DD
+                start: snakeStartTime.toTimeString().split(' ')[0].slice(0,5),
+                end: now.toTimeString().split(' ')[0].slice(0,5),
+                duration: diff,
+                money: (diff / totalWorkSec) * dailyWage
+            });
+            localStorage.setItem('snakeRecords', JSON.stringify(snakeRecords));
+            renderHistory();
+        }
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+        if(confirm("重設紀錄？")) { localStorage.clear(); location.reload(); }
+    });
+
+    loadSavedData();
+    setInterval(updateAll, 1000);
+
+        // Service Worker 註冊
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
+            });
+        }
+</script>
+</body>
+</html>
